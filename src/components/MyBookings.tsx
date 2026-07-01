@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { apiFetch, clearAuthToken, getAuthToken } from '../api';
 
 function MyBookings() {
   const [bookings, setBookings] = useState<any[]>([]);
   const navigate = useNavigate();
 
   useEffect(() => {
-    const token = localStorage.getItem('jwt_token');
+    const token = getAuthToken();
     if (!token) {
       navigate('/login');
       return;
@@ -17,9 +18,7 @@ function MyBookings() {
       const results = [];
       for (const id of storedIds) {
         try {
-          const res = await fetch(`http://localhost:8080/flights/book/${id}`, {
-            headers: { 'Authorization': `Bearer ${token}` }
-          });
+          const res = await apiFetch(`/flights/book/${id}`);
           if (res.ok) {
             const data = await res.json();
             results.push(data);
@@ -41,6 +40,9 @@ function MyBookings() {
         <div>
           <button onClick={() => navigate('/flights')} className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 font-bold mr-4">
             Volver a Búsqueda
+          </button>
+          <button onClick={() => { clearAuthToken(); navigate('/login'); }} className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 font-bold">
+            Cerrar Sesión
           </button>
         </div>
       </div>

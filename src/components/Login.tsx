@@ -1,39 +1,45 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { apiFetch, readApiError, setAuthToken } from '../api';
 
 function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
   const navigate = useNavigate();
 
-  // Ejemplo para Login.tsx
   const handleSubmit = async (e: React.FormEvent) => {
-  e.preventDefault();
-  try {
-    const response = await fetch('http://localhost:8080/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
-    });
-    
-    if (!response.ok) {
-      const errData = await response.json().catch(() => null);
-      throw new Error(errData?.message || errData?.error || 'Credenciales inválidas');
+    e.preventDefault();
+    setError('');
+
+    if (!email || !password) {
+      setError('Ingresa email y contraseña.');
+      return;
     }
-    
-    const data = await response.json();
-    localStorage.setItem('jwt_token', data.token); // Guardas el pase de entrada
-    alert('¡Bienvenido!');
-    navigate('/flights'); // Te lleva a la pantalla de vuelos
-  } catch (error) {
-    alert(error);
-  }
-};
+
+    try {
+      const response = await apiFetch('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password })
+      });
+      
+      if (!response.ok) {
+        throw new Error(await readApiError(response));
+      }
+      
+      const data = await response.json();
+      setAuthToken(data.token);
+      navigate('/flights');
+    } catch (err: any) {
+      setError(err.message || 'Credenciales inválidas');
+    }
+  };
 
   return (
-    <div className="flex justify-center items-center h-screen bg-gray-100">
-      <form onSubmit={handleSubmit} className="bg-white p-8 rounded-lg shadow-md w-96">
+    <div className="flex justify-center items-center min-h-screen bg-gray-100 px-4">
+      <form onSubmit={handleSubmit} className="bg-white p-8 rounded-lg shadow-md w-full max-w-md">
         <h2 className="text-2xl font-bold mb-6 text-center">Iniciar Sesión</h2>
+        {error && <p className="mb-4 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         
         <input 
           type="email" 

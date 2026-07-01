@@ -1,11 +1,13 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import type { ReactNode } from 'react';
 import Register from './components/Register';
 import Login from './components/Login';
 import FlightSearch from './components/FlightSearch';
 import MyBookings from './components/MyBookings';
+import { getAuthToken } from './api';
 
-function ProtectedRoute({ children }: { children: JSX.Element }) {
-  const token = localStorage.getItem('jwt_token');
+function ProtectedRoute({ children }: { children: ReactNode }) {
+  const token = getAuthToken();
   if (!token) {
     return <Navigate to="/login" replace />;
   }
@@ -19,7 +21,11 @@ function App() {
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/register" element={<Register />} />
         <Route path="/login" element={<Login />} />
-        <Route path="/flights" element={<FlightSearch />} />
+        <Route path="/flights" element={
+          <ProtectedRoute>
+            <FlightSearch />
+          </ProtectedRoute>
+        } />
         <Route path="/my-bookings" element={
           <ProtectedRoute>
             <MyBookings />

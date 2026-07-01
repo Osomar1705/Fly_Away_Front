@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { apiFetch, clearAuthToken, getAuthToken, readApiError } from '../api';
 
 interface Flight {
   id: number;
@@ -17,63 +18,62 @@ function FlightSearch() {
   const [endDate, setEndDate] = useState('');
   const [flights, setFlights] = useState<Flight[]>([]);
   const [userName, setUserName] = useState('');
+  const [message, setMessage] = useState('');
   const navigate = useNavigate();
 
   useEffect(() => {
-    const token = localStorage.getItem('jwt_token');
+    const token = getAuthToken();
     if (token) {
-      fetch('http://localhost:8080/users/current', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      })
-      .then(res => res.json())
-      .then(data => setUserName(data.firstName || data.name || ''))
+      apiFetch('/users/current')
+        .then((res) => res.ok ? res.json() : null)
+      .then((data) => setUserName(data?.firstName || data?.name || ''))
       .catch(() => {});
     }
   }, []);
 
+  const fetchFlights = async () => {
+    const query = new URLSearchParams();
+    if (airline) query.append('airlineName', airline);
+    if (flightNumber) query.append('flightNumber', flightNumber);
+    if (startDate) query.append('estDepartureTimeFrom', new Date(`${startDate}T00:00:00`).toISOString());
+    if (endDate) query.append('estDepartureTimeTo', new Date(`${endDate}T23:59:59`).toISOString());
+
+    const response = await apiFetch(`/flights/search?${query.toString()}`);
+    if (!response.ok) throw new Error('Error al buscar vuelos');
+
+    const data = await response.json();
+    const items = data.items || [];
+    setFlights(items);
+    setMessage(items.length === 0 ? 'No encontramos vuelos con esos filtros.' : '');
+  };
+
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
+    setMessage('');
     
     try {
-      const query = new URLSearchParams();
-      if (airline) query.append('airlineName', airline);
-      if (flightNumber) query.append('flightNumber', flightNumber);
-      if (startDate) query.append('startDate', startDate);
-      if (endDate) query.append('endDate', endDate);
-
-      const response = await fetch(`http://localhost:8080/flights/search?${query.toString()}`);
-      
-      if (!response.ok) throw new Error('Error al buscar vuelos');
-      
-      const data = await response.json();
-      setFlights(data.items || []); 
+      await fetchFlights();
     } catch (error: any) {
-      alert(error.message);
+      setMessage(error.message);
     }
   };
 
   const handleBook = async (flightId: number) => {
-    const token = localStorage.getItem('jwt_token');
+    const token = getAuthToken();
     
     if (!token) {
-      alert('Debes iniciar sesión para reservar un vuelo.');
       navigate('/login');
       return;
     }
 
     try {
-      const response = await fetch('http://localhost:8080/flights/book', {
+      const response = await apiFetch('/flights/book', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
         body: JSON.stringify({ flightId })
       });
 
       if (!response.ok) {
-        const errData = await response.json().catch(() => null);
-        throw new Error(errData?.message || errData?.error || 'No se pudo realizar la reserva. Verifica disponibilidad o cruces.');
+        throw new Error(await readApiError(response));
       }
 
       const data = await response.json();
@@ -82,18 +82,16 @@ function FlightSearch() {
       stored.push(data.id);
       localStorage.setItem('my_bookings', JSON.stringify(stored));
 
-      alert(`¡Reserva exitosa! Tu ID de reserva es: ${data.id}`);
-      
-      // Refrescar lista
-      document.getElementById('btn-buscar')?.click();
+      setMessage(`Reserva exitosa. ID: ${data.id}`);
+      await fetchFlights();
 
     } catch (error: any) {
-      alert(error.message);
+      setMessage(error.message);
     }
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('jwt_token');
+    clearAuthToken();
     navigate('/login');
   };
 
@@ -161,6 +159,8 @@ function FlightSearch() {
         </button>
       </form>
 
+      {message && <p className="mb-6 rounded bg-blue-50 px-4 py-3 text-sm text-blue-800">{message}</p>}
+
       <div className="bg-white rounded-lg shadow-md overflow-hidden">
         <table className="w-full text-left border-collapse">
           <thead>
@@ -176,7 +176,7 @@ function FlightSearch() {
           <tbody>
             {flights.length === 0 ? (
               <tr>
-                <td colSpan={5} className="p-4 text-center text-gray-500">Haz clic en Buscar para ver los vuelos.</td>
+                <td colSpan={6} className="p-4 text-center text-gray-500">Haz clic en Buscar para ver los vuelos.</td>
               </tr>
             ) : (
               flights.map((flight) => (
